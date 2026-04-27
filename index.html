@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="icon" type="image/png" href="seloic.png">
+    <title>Epístola - Studio</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (Compilador JSX in-browser) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Framer Motion -->
+    <script src="https://unpkg.com/framer-motion@11.11.11/dist/framer-motion.js"></script>
+
+    <!-- HTML2Canvas para Exportação Física -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <!-- Compatibilidade de ambiente global para UMDs -->
+    <script>window.react = window.React;</script>
+
+    <!-- Lucide Icons (React UMD) -->
+    <script src="https://unpkg.com/lucide-react@0.292.0/dist/umd/lucide-react.min.js"></script>
+
+    <style>
+        body { background-color: #e6e6e9; margin: 0; overflow-x: hidden; }
+        #root { min-height: 100vh; }
+        
+        /* Limpeza de Palco para Exportação */
+        .exporting-canvas [contenteditable]:empty:before { display: none !important; }
+        .exporting-canvas .pointer-events-auto { pointer-events: none !important; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        // ==========================================
+        // DESTRUTURAÇÃO DO ECOSSISTEMA
+        // ==========================================
+        const { useState, useRef, createContext, useContext, useEffect } = window.React;
+        const { motion, AnimatePresence, useMotionValue, useTransform, useDragControls } = window.Motion;
+        
+        // ------------------------------------------
+        // SISTEMA DEFENSIVO CONTRA O ERRO 130 DO REACT
+        // ------------------------------------------
+        const lucide = window.lucideReact || window.LucideReact || window.lucide || {};
+        
+        const FallbackIcon = ({ size = 24, ...props }) => (
+            <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 8v4M12 16h.01"/>
+            </svg>
+        );
+
+        const getIcon = (name) => lucide[name] || FallbackIcon;
+
+        const Check = getIcon('Check');
+        const Plus = getIcon('Plus');
+        const Trash2 = getIcon('Trash2');
+        const Type = getIcon('Type');
+        const Palette = getIcon('Palette');
+        const AlignLeft = getIcon('AlignLeft');
+        const AlignCenter = getIcon('AlignCenter');
+        const AlignRight = getIcon('AlignRight');
+        const Download = getIcon('Download');
+        const Send = getIcon('Send');
+        const FolderOpen = getIcon('FolderOpen');
+        const FolderClosed = getIcon('FolderClosed');
+        const X = getIcon('X');
+        const Minus = getIcon('Minus');
+        const ArrowRight = getIcon('ArrowRight');
+        const FileText = getIcon('FileText');
+        const BookOpen = getIcon('BookOpen');
+        const ScrollText = getIcon('ScrollText');
+        const Heart = getIcon('Heart');
+        const Droplet = getIcon('Droplet');
+        const Layout = getIcon('Layout');
+        const Moon = getIcon('Moon');
+        const ImageIcon = lucide.Image || lucide.ImageIcon || FallbackIcon;
+        const GripHorizontal = getIcon('GripHorizontal');
+        const PenTool = getIcon('PenTool');
+        const Undo = getIcon('Undo');
+        const User = getIcon('User');
+        const Camera = getIcon('Camera');
+        const Edit2 = lucide.Edit2 || lucide.Pen || FallbackIcon;
+
+        // ==========================================
+        // 1. STYLES, ASSETS & CONSTANTS
+        // ==========================================
+
+        const NOISE_SVG = `data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.5' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.04'/%3E%3C/svg%3E`;
+        const CANVAS_SVG = `data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.12'/%3E%3C/svg%3E`;
+        const HEART_MASK = `url('data:image/svg+xml;utf8,<svg viewBox="0 0 100 100" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><path d="M50 95C50 95 0 65 0 30C0 10 20 0 35 0C45 0 50 10 50 10C50 10 55 0 65 0C80 0 100 10 100 30C100 65 50 95 50 95Z" fill="black"/></svg>')`;
+
+        const TYPOGRAPHY = {
+          serif: { font: "'Playfair Display', serif", name: "Serif" },
+          sans: { font: "'Inter', sans-serif", name: "Sans" },
+          handwriting: { font: "'Caveat', cursive", name: "Caveat" },
+          mono: { font: "'Courier Prime', monospace", name: "Courier" },
+          script: { font: "'Dancing Script', cursive", name: "Script" }
+        };
+
+        const PAPERS = {
+          cream: { bg: 'linear-gradient(135deg, #ffffff 0%, #f4eee1 100%)', shadow: 'shadow-[0_10px_40px_rgba(0,0,0,0.08)]', texture: `url("${NOISE_SVG}")` },
+          skyDay: { bg: 'linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)', shadow: 'shadow-[0_10px_40px_rgba(161,196,253,0.3)]', texture: `url("${NOISE_SVG}")` },
+          skySunset: { bg: 'linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%)', shadow: 'shadow-[0_10px_40px_rgba(255,126,95,0.3)]', texture: `url("${NOISE_SVG}")` },
+          skyNight: { bg: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)', shadow: 'shadow-[0_15px_50px_rgba(15,32,39,0.5)]', texture: `url("${NOISE_SVG}")` },
+          pink: { bg: 'linear-gradient(135deg, #ffe5ec 0%, #ff9ebb 100%)', shadow: 'shadow-[0_10px_40px_rgba(200,80,120,0.15)]', texture: `url("${NOISE_SVG}")` },
+          black: { bg: 'linear-gradient(135deg, #262626 0%, #0a0a0a 100%)', shadow: 'shadow-[0_15px_50px_rgba(0,0,0,0.5)]', texture: `url("${NOISE_SVG}")` },
+          red: { bg: 'linear-gradient(135deg, #a31616 0%, #520404 100%)', shadow: 'shadow-[0_10px_40px_rgba(100,0,0,0.25)]', texture: `url("${CANVAS_SVG}")` },
+        };
+
+        const INKS = {
+          black: '#121212',
+          white: '#f8fafc',
+          blue: '#1e3a8a',
+          pink: '#9d174d', 
+          red: '#7f1d1d'   
+        };
+
+        const PEN_COLORS = {
+          black: '#171717',
+          blue: '#1e3a8a',
+          red: '#b91c1c',
+          white: '#f8fafc'
+        };
+
+        const FORMATS = {
+          classic: { w: 560, h: 360, closedW: 560, closedH: 360, icon: FileText, name: 'Carta Oficial (Horizontal)' },
+          greeting: { w: 600, h: 420, closedW: 300, closedH: 420, icon: BookOpen, name: 'Cartão Comemorativo' }, 
+          tangocho: { w: 460, h: 240, closedW: 460, closedH: 240, icon: ScrollText, name: 'Tango-chō (Bilhete Japonês)' },
+          heart: { w: 460, h: 440, closedW: 460, closedH: 440, icon: Heart, name: 'Coração' }
+        };
+
+        const GlobalStyles = () => (
+          <style>{`
+            @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&family=Noto+Serif+JP:wght@400;500&family=Courier+Prime:ital,wght@0,400;0,700&family=Dancing+Script:wght@400;500;600&display=swap');
+            body { background: #e6e6e9; font-family: 'Inter', sans-serif; margin: 0; color: #171717; overflow-x: hidden; overflow-y: auto; -webkit-font-smoothing: antialiased; }
+            body::before { content: ""; position: fixed; inset: 0; background-image: url("${NOISE_SVG}"); opacity: 0.7; pointer-events: none; z-index: 9999; mix-blend-mode: multiply; }
+            body::after { content: ""; position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, transparent 40%, rgba(0,0,0,0.15) 100%); pointer-events: none; z-index: 9998; }
+            
+            .stamp-container { position: relative; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.2)) drop-shadow(0 1px 2px rgba(0,0,0,0.1)); }
+            .stamp-serration-bg { position: absolute; inset: 0; background: #ffffff; mask-image: radial-gradient(circle at 4px 4px, transparent 3px, black 3.5px); mask-size: 12px 12px; mask-position: -4px -4px; -webkit-mask-image: radial-gradient(circle at 4px 4px, transparent 3px, black 3.5px); -webkit-mask-size: 12px 12px; -webkit-mask-position: -4px -4px; z-index: 0; }
+            
+            .no-scrollbar::-webkit-scrollbar { display: none; }
+            .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+            [contenteditable]:empty:before { content: attr(data-placeholder); color: inherit; opacity: 0.3; pointer-events: none; display: block; }
+            [contenteditable] { outline: none; cursor: text; }
+
+            @keyframes twinkle {
+              0%, 100% { opacity: 0.1; transform: scale(0.8); }
+              50% { opacity: 1; transform: scale(1.2); }
+            }
+            .animate-twinkle { animation: twinkle 3s infinite ease-in-out; }
+            .delay-1 { animation-delay: 0.5s; }
+            .delay-2 { animation-delay: 1.2s; }
+            .delay-3 { animation-delay: 2s; }
+          `}</style>
+        );
+
+        // ==========================================
+        // 2. STATE MANAGEMENT & PERSISTENCE
+        // ==========================================
+
+        const AppContext = createContext();
+
+        const loadSaved = (key, fallback) => {
+            try {
+                const saved = localStorage.getItem(key);
+                return saved ? JSON.parse(saved) : fallback;
+            } catch (e) {
+                console.warn(`Erro ao carregar cache de ${key}. Restaurando padrão.`, e);
+                return fallback;
+            }
+        };
+
+        const AppProvider = ({ children }) => {
+          const [stamps, setStamps] = useState(() => loadSaved('epistola_stamps', []));
+          const [letters, setLetters] = useState(() => loadSaved('epistola_letters', []));
+          const [receivedLetters, setReceivedLetters] = useState(() => loadSaved('epistola_received', []));
+          const [userProfile, setUserProfile] = useState(() => loadSaved('epistola_profile', { name: 'Curador Anônimo', bio: 'Explorando as fronteiras da correspondência analógica na era digital.', avatar: null }));
+          const [favoriteStamps, setFavoriteStamps] = useState(() => loadSaved('epistola_favorites', [null, null, null]));
+          
+          const [activeTab, setActiveTab] = useState('estudio');
+          const [toast, setToast] = useState(null);
+
+          const showToast = (message) => { setToast(message); setTimeout(() => setToast(null), 3000); };
+          
+          useEffect(() => {
+              try { localStorage.setItem('epistola_stamps', JSON.stringify(stamps)); } 
+              catch(e) { showToast("Aviso: Limite de armazenamento local atingido para selos."); }
+          }, [stamps]);
+
+          useEffect(() => {
+              try { localStorage.setItem('epistola_letters', JSON.stringify(letters)); } 
+              catch(e) { showToast("Aviso: Limite de armazenamento local atingido para cartas."); }
+          }, [letters]);
+
+          useEffect(() => {
+              try { localStorage.setItem('epistola_profile', JSON.stringify(userProfile)); } catch(e) {}
+          }, [userProfile]);
+
+          useEffect(() => {
+              try { localStorage.setItem('epistola_favorites', JSON.stringify(favoriteStamps)); } catch(e) {}
+          }, [favoriteStamps]);
+
+          const deleteStamp = (id) => { setStamps(prev => prev.filter(s => s.id !== id)); showToast("Selo incinerado."); };
+
+          return (
+            <AppContext.Provider value={{ 
+              stamps, setStamps, deleteStamp, 
+              letters, setLetters, 
+              receivedLetters, setReceivedLetters,
+              userProfile, setUserProfile,
+              favoriteStamps, setFavoriteStamps,
+              activeTab, setActiveTab, toast, showToast 
+            }}>
+              {children}
+            </AppContext.Provider>
+          );
+        };
+
+        // ==========================================
+        // 3. UI COMPONENTS
+        // ==========================================
+
+        const NavBar = () => {
+          const { activeTab, setActiveTab } = useContext(AppContext);
+          const tabs = [ 
+            { id: 'estudio', label: 'Selos' }, 
+            { id: 'mesa', label: 'Cartas' }, 
+            { id: 'arquivo', label: 'Arquivo' },
+            { id: 'perfil', label: 'Perfil' }
+          ];
+
+          return (
+            <div className="w-full flex justify-center pt-8 pb-4 relative z-50">
+              <div className="absolute left-10 top-8 font-serif text-2xl tracking-tight text-neutral-800 drop-shadow-sm pointer-events-none hidden md:block">
+                Epístola.
+              </div>
+              <nav className="absolute top-8 left-1/2 -translate-x-1/2 z-50 flex gap-8 pointer-events-auto bg-white/60 backdrop-blur-xl px-6 py-2.5 rounded-full border border-white/60 shadow-[0_4px_20px_rgba(0,0,0,0.05)]">
+                {tabs.map((tab) => (
+                  <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`text-[11px] uppercase tracking-[0.2em] font-medium transition-colors duration-300 relative px-2 ${activeTab === tab.id ? 'text-neutral-900' : 'text-neutral-500 hover:text-neutral-700'}`}>
+                    {tab.label}
+                    {activeTab === tab.id && <motion.div layoutId="nav-indicator" className="absolute -bottom-2 left-0 right-0 h-[2px] bg-neutral-900 rounded-full" />}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          );
+        };
+
+        const ToolMenu = ({ id, icon: Icon, isActive, onToggle, children, tooltip }) => (
+          <div className="relative z-[60]">
+            <button onClick={() => onToggle(id)} className={`w-8 h-8 lg:w-10 lg:h-10 rounded-full flex items-center justify-center transition-colors ${isActive ? 'bg-neutral-100 text-neutral-900 shadow-inner' : 'text-neutral-400 hover:bg-neutral-50 hover:text-neutral-900'}`} title={tooltip}><Icon size={14} /></button>
+            <AnimatePresence>
+              {isActive && (
+                <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={{ type: "spring", damping: 25, stiffness: 300 }} className="absolute bottom-full mb-4 left-1/2 -translate-x-1/2 lg:bottom-auto lg:mb-0 lg:left-auto lg:-translate-x-0 lg:right-full lg:mr-4 lg:top-1/2 lg:-translate-y-1/2 bg-white/90 backdrop-blur-xl p-3 rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.15)] border border-neutral-200/60 flex gap-3 items-center flex-wrap w-[max-content] max-w-[210px] justify-center">
+                  {children}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        );
+
+        const EditableBlock = ({ content, onBlur, placeholder, className, style, fontFamily }) => {
+          const ref = useRef(null);
+
+          useEffect(() => {
+            if (ref.current && document.activeElement !== ref.current) {
+              if (ref.current.innerHTML !== (content || '')) {
+                ref.current.innerHTML = content || '';
+              }
+            }
+          }, [content]);
+
+          return (
+            <div
+              ref={ref}
+              contentEditable
+              suppressContentEditableWarning
+              data-placeholder={placeholder}
+              className={`outline-none leading-relaxed whitespace-pre-wrap ${className}`}
+              style={{ ...style, fontFamily: fontFamily }}
+              onBlur={(e) => onBlur && onBlur(e.currentTarget.innerHTML)}
+              onPointerDownCapture={(e) => e.stopPropagation()} 
+            />
+          );
+        };
+
+        const ClassicStamp = ({ stamp, size = "normal" }) => {
+          const scaleFactor = size === "tiny" ? 0.35 : size === "small" ? 0.45 : size === "medium" ? 0.85 : size === "large" ? 1.5 : 1;
+          const sX = stamp.panX || 0; const sY = stamp.panY || 0; const sScale = stamp.scale || 1;
+          const MediaTag = stamp.type === 'video' ? 'video' : 'img';
+
+          return (
+            <div className="flex-shrink-0 stamp-container transition-transform" title={stamp.name || "Selo"} style={{ transform: `scale(${scaleFactor})`, transformOrigin: 'top left', width: 132 * scaleFactor, height: 168 * scaleFactor }}>
+              <div className="w-[132px] h-[168px] relative">
+                <div className="stamp-serration-bg"></div>
+                <div className="absolute inset-[6px] overflow-hidden bg-neutral-100 z-10 rounded-[1px]">
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px]">
+                     <MediaTag src={stamp.src} autoPlay loop muted playsInline draggable={false} className="w-full h-full object-contain pointer-events-none" style={{ transform: `translate(${-sX}px, ${-sY}px) scale(${sScale})` }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // ==========================================
+        // 4. RENDERIZADOR DE CARTAS E COMPONENTES
+        // ==========================================
+
+        const DraggableText = ({ mode, section, textPos, onTextPosUpdate, children }) => {
+          const controls = useDragControls();
+
+          return (
+            <motion.div
+              drag={mode === 'edit'}
+              dragControls={controls}
+              dragListener={false} 
+              dragMomentum={false}
+              animate={{ x: textPos?.[section]?.x || 0, y: textPos?.[section]?.y || 0 }}
+              onDragEnd={(e, info) => {
+                if (mode === 'edit' && onTextPosUpdate) {
+                  onTextPosUpdate(section, {
+                    x: (textPos?.[section]?.x || 0) + info.offset.x,
+                    y: (textPos?.[section]?.y || 0) + info.offset.y
+                  });
+                }
+              }}
+              className="relative w-full h-full flex flex-col group/text pointer-events-auto"
+            >
+              {mode === 'edit' && (
+                <div 
+                  onPointerDown={(e) => controls.start(e)}
+                  className="absolute -top-4 left-1/2 -translate-x-1/2 opacity-0 group-hover/text:opacity-100 cursor-grab active:cursor-grabbing z-50 text-neutral-500 bg-white/90 backdrop-blur-sm border border-black/10 rounded-full px-3 py-1 shadow-md flex items-center justify-center pointer-events-auto transition-opacity"
+                  title="Arrastar Bloco de Texto"
+                >
+                   <GripHorizontal size={14} />
+                </div>
+              )}
+              <div className="flex-1 w-full relative">
+                {children}
+              </div>
+            </motion.div>
+          );
+        };
+
+        const ExtraTextNode = ({ item, mode, onUpdate, onRemove }) => {
+          const controls = useDragControls();
+          return (
+            <motion.div
+              drag={mode === 'edit'}
+              dragControls={controls}
+              dragListener={false} 
+              dragMomentum={false}
+              initial={false}
+              animate={{ x: item.x, y: item.y }}
+              onDragEnd={(e, info) => {
+                if (mode === 'edit' && onUpdate) {
+                  onUpdate(item.id, { x: item.x + info.offset.x, y: item.y + info.offset.y });
+                }
+              }}
+              className={`absolute z-30 ${mode === 'edit' ? 'group/extratxt hover:z-40' : 'pointer-events-none'}`}
+              style={{ top: 0, left: 0 }}
+            >
+              {mode === 'edit' && (
+                <div className="absolute -top-10 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-white/95 backdrop-blur-md shadow-xl rounded-full px-2 py-1 opacity-0 group-hover/extratxt:opacity-100 transition-all z-50 border border-neutral-200 pointer-events-auto transform translate-y-2 group-hover/extratxt:translate-y-0">
+                   <div onPointerDown={(e) => controls.start(e)} className="cursor-grab active:cursor-grabbing p-1.5 text-neutral-500 hover:text-neutral-900 bg-neutral-100 rounded-full transition-colors">
+                     <GripHorizontal size={14} />
+                   </div>
+                   <div className="w-px h-4 bg-neutral-300 mx-1"></div>
+                   <button onPointerDownCapture={(e) => { e.stopPropagation(); onRemove(item.id); }} className="w-7 h-7 flex items-center justify-center text-red-500 hover:text-red-700 hover:bg-red-50 rounded-full transition-colors">
+                     <Trash2 size={13}/>
+                   </button>
+                </div>
+              )}
+              <div className={`pointer-events-auto min-w-[150px] max-w-[350px] p-3 rounded-xl transition-all duration-300 ${mode === 'edit' ? 'group-hover/extratxt:bg-black/5 group-hover/extratxt:ring-1 ring-black/10' : ''}`}>
+                <EditableBlock 
+                   content={item.content} 
+                   onBlur={text => onUpdate && onUpdate(item.id, { content: text })} 
+                   placeholder="Novo Texto Livre..." 
+                   className={`text-xl ${mode === 'edit' ? 'cursor-text' : 'pointer-events-none'}`} 
+                   style={{ textAlign: item.align, color: item.color }} 
+                   fontFamily={TYPOGRAPHY[item.font].font} 
+                />
+              </div>
+            </motion.div>
+          );
+        };
+
+        const LetterCanvas = ({ 
+          mode = 'display', letterRef, contents, stamps, coverImage, textPos, drawings = [], extraTexts = [],
+          format, paper, ink, penColor, font, align, isDrawingMode, id,
+          cardView = 'cover', setCardView, onInput, onStampUpdate, onStampRemove, onCoverUpload, onTextPosUpdate, onDrawingsUpdate, onExtraTextUpdate, onExtraTextRemove 
+        }) => {
+          const { showToast } = useContext(AppContext);
+          const fmt = FORMATS[format];
+          const ppr = PAPERS[paper];
+          
+          const isGreeting = format === 'greeting';
+          const isTangocho = format === 'tangocho';
+          const isHeart = format === 'heart';
+          const isClassic = format === 'classic';
+
+          const renderWidth = isGreeting && cardView === 'cover' ? fmt.closedW : fmt.w;
+          const renderHeight = fmt.closedH;
+
+          const fileRef = useRef(null);
+          const svgRef = useRef(null);
+          const [currentPath, setCurrentPath] = useState(null);
+
+          const handleMediaChange = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              const isVideo = file.type.startsWith('video/');
+              const reader = new FileReader();
+              reader.onload = (event) => {
+                  onCoverUpload({ url: event.target.result, type: isVideo ? 'video' : 'image' });
+              };
+              reader.onerror = () => showToast("Erro ao ler arquivo de mídia.");
+              reader.readAsDataURL(file);
+              if (fileRef.current) fileRef.current.value = '';
+            }
+          };
+
+          const getMousePos = (e) => {
+            if (!svgRef.current) return { x: 0, y: 0 };
+            const rect = svgRef.current.getBoundingClientRect();
+            const scaleX = renderWidth / rect.width;
+            const scaleY = renderHeight / rect.height;
+            return {
+              x: (e.clientX - rect.left) * scaleX,
+              y: (e.clientY - rect.top) * scaleY
+            };
+          };
+
+          const handlePointerDown = (e) => {
+            if (!isDrawingMode || mode !== 'edit') return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const pos = getMousePos(e);
+            setCurrentPath({
+              id: Date.now().toString(),
+              color: penColor, 
+              points: [pos],
+              view: isGreeting ? cardView : 'main'
+            });
+          };
+
+          const handlePointerMove = (e) => {
+            if (!isDrawingMode || !currentPath || mode !== 'edit') return;
+            const pos = getMousePos(e);
+            setCurrentPath(prev => ({ ...prev, points: [...prev.points, pos] }));
+          };
+
+          const handlePointerUp = (e) => {
+            if (!isDrawingMode || !currentPath || mode !== 'edit') return;
+            e.currentTarget.releasePointerCapture(e.pointerId);
+            if (onDrawingsUpdate && currentPath.points.length > 1) {
+              onDrawingsUpdate(prev => [...(prev || []), currentPath]);
+            }
+            setCurrentPath(null);
+          };
+
+          const visibleStamps = stamps.filter(s => isGreeting ? s.view === cardView : true);
+          const visibleDrawings = drawings.filter(d => isGreeting ? d.view === cardView : true);
+          const visibleExtraTexts = extraTexts.filter(t => isGreeting ? t.view === cardView : true);
+
+          const holeR = 8;
+          const holeX = 32;
+          const holeY = 32;
+
+          return (
+            <motion.div 
+              id={id}
+              layout
+              ref={letterRef}
+              onDoubleClick={() => {
+                if (isGreeting && setCardView && mode === 'edit') {
+                  setCardView(cardView === 'cover' ? 'inside' : 'cover');
+                }
+              }}
+              className={`relative transition-all duration-700 bg-cover bg-center ${ppr.shadow}`}
+              style={{ 
+                width: renderWidth, height: renderHeight, 
+                background: ppr.bg, 
+                WebkitMaskImage: isHeart ? HEART_MASK : isTangocho ? `radial-gradient(circle at ${holeX}px ${holeY}px, transparent ${holeR}px, black ${holeR + 1}px)` : 'none',
+                WebkitMaskSize: '100% 100%',
+                color: INKS[ink],
+                borderRadius: isTangocho ? '12px' : '3px'
+              }}
+            >
+              
+              {/* CAMADA 0: ADORNOS TRASEIROS */}
+              {isTangocho && (
+                <motion.div 
+                  className="absolute origin-[32px_32px] pointer-events-none z-0"
+                  style={{ top: '0px', left: '0px', width: '100px', height: '160px' }}
+                  animate={mode === 'display' ? { rotate: [0, -3, 3, -1, 1, 0] } : {}}
+                  transition={{ duration: 3, ease: "easeInOut", repeat: Infinity, repeatDelay: 1 }}
+                >
+                  <svg viewBox="0 0 100 160" className="w-full h-full">
+                    <defs>
+                      <linearGradient id="silver1" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#f8f9fa" />
+                        <stop offset="50%" stopColor="#94a3b8" />
+                        <stop offset="100%" stopColor="#475569" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M 32,24 Q 50,80 40,120" fill="none" stroke="#991b1b" strokeWidth="1.5" />
+                    <circle cx="40" cy="124" r="5" fill="url(#silver1)" />
+                    <path d="M 36.5,126 A 3.5,3.5 0 0,0 43.5,126" fill="none" stroke="#333" strokeWidth="1" />
+                    <circle cx="40" cy="126" r="1.5" fill="#333" />
+                    <circle cx="40" cy="119" r="1.5" fill="none" stroke="#94a3b8" strokeWidth="1" />
+                  </svg>
+                </motion.div>
+              )}
+
+              {/* CAMADA 1: O PAPEL E OS EFEITOS SKY */}
+              {paper === 'skyDay' && (
+                <div className="absolute inset-0 pointer-events-none z-0 opacity-40">
+                   <motion.div animate={{ x: [0, 30, 0] }} transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }} className="absolute top-10 -left-10 w-64 h-32 bg-white blur-[40px] rounded-full" />
+                   <motion.div animate={{ x: [0, -40, 0] }} transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }} className="absolute top-40 -right-20 w-80 h-40 bg-white blur-[50px] rounded-full" />
+                </div>
+              )}
+              {paper === 'skySunset' && (
+                <div className="absolute inset-0 pointer-events-none z-0 opacity-60">
+                   <motion.div animate={{ scale: [1, 1.1, 1], opacity: [0.8, 1, 0.8] }} transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }} className="absolute -bottom-20 left-1/2 -translate-x-1/2 w-64 h-64 bg-gradient-to-t from-yellow-300 to-transparent blur-[40px] rounded-full" />
+                </div>
+              )}
+              {paper === 'skyNight' && (
+                <div className="absolute inset-0 pointer-events-none z-0">
+                   <div className="absolute top-12 right-12 w-20 h-20 bg-white/10 backdrop-blur-md border border-white/20 rounded-full shadow-[0_0_30px_rgba(255,255,255,0.15)]" />
+                   <div className="absolute top-10 left-10 w-1 h-1 bg-white rounded-full animate-twinkle" />
+                   <div className="absolute top-24 left-1/3 w-1.5 h-1.5 bg-white rounded-full animate-twinkle delay-1" />
+                   <div className="absolute top-16 right-1/4 w-1 h-1 bg-white/70 rounded-full animate-twinkle delay-2" />
+                   <div className="absolute top-32 right-10 w-2 h-2 bg-white/80 rounded-full blur-[1px] animate-twinkle delay-3" />
+                </div>
+              )}
+
+              <div className="absolute inset-0 pointer-events-none opacity-80 mix-blend-multiply" style={{ backgroundImage: ppr.texture }}></div>
+
+              {isClassic && (
+                <div className="absolute inset-0 pointer-events-none opacity-30">
+                  <div className="absolute top-8 left-12 right-12 h-[1px] bg-current"></div>
+                  <div className="absolute bottom-8 left-12 right-12 h-[1px] bg-current"></div>
+                </div>
+              )}
+
+              {isHeart && (
+                <div className="absolute inset-0 pointer-events-none opacity-40 flex items-center justify-center mix-blend-overlay">
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-[90%] h-[90%] drop-shadow-sm">
+                     <g transform="scale(0.96) translate(2, 2)">
+                        <path d="M50 95C50 95 0 65 0 30C0 10 20 0 35 0C45 0 50 10 50 10C50 10 55 0 65 0C80 0 100 10 100 30C100 65 50 95 50 95Z" fill="none" stroke="currentColor" strokeWidth="0.75" />
+                        <circle cx="50" cy="95" r="1.5" fill="currentColor" />
+                        <circle cx="50" cy="11.5" r="1.5" fill="currentColor" />
+                     </g>
+                  </svg>
+                </div>
+              )}
+
+              {isGreeting && cardView === 'inside' && (
+                <div className="absolute inset-y-0 left-1/2 flex -translate-x-1/2 w-32 pointer-events-none bg-gradient-to-r from-transparent via-black/10 to-transparent">
+                  <div className="absolute inset-y-0 left-1/2 w-[2px] bg-black/20 shadow-[1px_0_4px_rgba(0,0,0,0.2)]"></div>
+                  <div className="absolute inset-y-0 left-1/2 ml-[2px] w-[1px] bg-white/50"></div>
+                </div>
+              )}
+
+              {/* PANFLETO COVER */}
+              {isGreeting && cardView === 'cover' && (
+                <div className="absolute inset-0 flex flex-col z-0 pointer-events-none overflow-hidden">
+                  
+                  <div className="absolute inset-x-0 top-0 h-[25%] flex items-end justify-center px-10 pb-4 pointer-events-auto z-20">
+                     <DraggableText mode={mode} section="cover" textPos={textPos} onTextPosUpdate={onTextPosUpdate}>
+                       <EditableBlock content={contents.cover} onBlur={text => onInput('cover', text)} placeholder="Título da Capa..." className={`w-full h-full text-4xl font-serif font-semibold text-center drop-shadow-sm ${mode === 'edit' ? 'cursor-text' : 'pointer-events-none'}`} style={{ color: INKS[ink] }} fontFamily={TYPOGRAPHY[font].font} />
+                     </DraggableText>
+                  </div>
+                  
+                  <div className="absolute inset-0 pt-[25%] px-6 pb-6 flex items-center justify-center pointer-events-auto z-10">
+                     {coverImage ? (
+                        <div className="relative w-full h-full flex items-center justify-center filter drop-shadow-md group">
+                           <div className="absolute inset-0 bg-white/90 backdrop-blur-sm stamp-serration-bg shadow-sm"></div>
+                           
+                           <div className="relative z-10 w-full h-full p-[10px] flex items-center justify-center bg-transparent">
+                              <div className="w-full h-full flex items-center justify-center bg-black/5 rounded-[2px] overflow-hidden border border-black/5">
+                                {coverImage.type === 'video' ? (
+                                   <video src={coverImage.url} autoPlay loop muted playsInline className="w-full h-full object-contain mix-blend-multiply opacity-95" />
+                                ) : (
+                                   <img src={coverImage.url} alt="Capa" className="w-full h-full object-contain mix-blend-multiply opacity-95" />
+                                )}
+                              </div>
+                           </div>
+
+                           {mode === 'edit' && (
+                             <button 
+                               onPointerDown={(e) => { e.stopPropagation(); }} 
+                               onClick={(e) => { e.stopPropagation(); onCoverUpload(null); }}
+                               className="absolute top-2 right-2 w-8 h-8 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:scale-105 z-50 cursor-pointer pointer-events-auto"
+                             >
+                               <Trash2 size={14}/>
+                             </button>
+                           )}
+                        </div>
+                     ) : (
+                        mode === 'edit' && (
+                          <div 
+                            onPointerDown={(e) => e.stopPropagation()} 
+                            onClick={(e) => { e.stopPropagation(); fileRef.current?.click(); }}
+                            className="w-full h-full border border-black/10 rounded-[2px] bg-white/20 backdrop-blur-sm cursor-pointer flex flex-col items-center justify-center gap-3 opacity-60 hover:opacity-100 hover:bg-white/40 transition-all pointer-events-auto" 
+                            style={{ color: INKS[ink] }}
+                          >
+                             <input type="file" ref={fileRef} className="hidden" accept="image/*,video/*" onChange={handleMediaChange} />
+                             <ImageIcon size={40} strokeWidth={1.5} />
+                             <span className="text-xs uppercase tracking-[0.2em] font-sans font-bold text-center px-4">Adicionar Arte ou Vídeo</span>
+                          </div>
+                        )
+                     )}
+                  </div>
+                </div>
+              )}
+
+              {/* CAMADA DE DESENHO */}
+              <svg className="absolute inset-0 w-full h-full pointer-events-none z-15" viewBox={`0 0 ${renderWidth} ${renderHeight}`}>
+                 {visibleDrawings.map(d => (
+                   <polyline key={d.id} points={d.points.map(p=>`${p.x},${p.y}`).join(' ')} stroke={PEN_COLORS[d.color] || INKS[ink]} fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                 ))}
+                 {currentPath && (
+                   <polyline points={currentPath.points.map(p=>`${p.x},${p.y}`).join(' ')} stroke={PEN_COLORS[currentPath.color]} fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                 )}
+              </svg>
+
+              {mode === 'edit' && isDrawingMode && (
+                <div
+                   ref={svgRef}
+                   className="absolute inset-0 z-50 cursor-crosshair touch-none"
+                   onPointerDown={handlePointerDown}
+                   onPointerMove={handlePointerMove}
+                   onPointerUp={handlePointerUp}
+                   onPointerCancel={handlePointerUp}
+                />
+              )}
+
+              {/* ÁREAS DE TEXTO RESPONSIVAS E ARRASTÁVEIS */}
+              <div className={`absolute inset-0 flex z-20 pointer-events-none ${isHeart ? 'px-24 pt-36 pb-20' : ''} ${isTangocho ? 'pt-10 pl-24 pr-12 pb-10' : ''} ${isClassic ? 'pt-24 pl-16 pr-16 pb-12' : ''}`}>
+                {isGreeting ? (
+                  cardView === 'inside' && (
+                    <div className="flex w-full gap-24 pt-12 px-10 pointer-events-auto">
+                      <div className="flex-1 pr-6">
+                        <DraggableText mode={mode} section="left" textPos={textPos} onTextPosUpdate={onTextPosUpdate}>
+                          <EditableBlock content={contents.left} onBlur={text => onInput('left', text)} placeholder="Escreva a mensagem aqui..." className={`w-full h-full text-xl ${mode === 'edit' ? 'cursor-text' : 'pointer-events-none'}`} style={{ textAlign: align, color: INKS[ink] }} fontFamily={TYPOGRAPHY[font].font} />
+                        </DraggableText>
+                      </div>
+                      <div className="flex-1 pl-6">
+                        <DraggableText mode={mode} section="right" textPos={textPos} onTextPosUpdate={onTextPosUpdate}>
+                          <EditableBlock content={contents.right} onBlur={text => onInput('right', text)} placeholder="Continue ou cole selos..." className={`w-full h-full text-xl ${mode === 'edit' ? 'cursor-text' : 'pointer-events-none'}`} style={{ textAlign: align, color: INKS[ink] }} fontFamily={TYPOGRAPHY[font].font} />
+                        </DraggableText>
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  !isGreeting && (
+                    <div className="flex-1 w-full pointer-events-auto relative">
+                      <DraggableText mode={mode} section="main" textPos={textPos} onTextPosUpdate={onTextPosUpdate}>
+                        <EditableBlock content={contents.main} onBlur={text => onInput('main', text)} placeholder="Escreva a sua mensagem..." className={`w-full h-full text-xl ${mode === 'edit' ? 'cursor-text' : 'pointer-events-none'}`} style={{ textAlign: align, color: INKS[ink] }} fontFamily={TYPOGRAPHY[font].font} />
+                      </DraggableText>
+                    </div>
+                  )
+                )}
+              </div>
+
+              {/* TEXTOS EXTRAS INDEPENDENTES */}
+              {visibleExtraTexts.map(textItem => (
+                <ExtraTextNode key={textItem.id} item={textItem} mode={mode} onUpdate={onExtraTextUpdate} onRemove={onExtraTextRemove} />
+              ))}
+
+              {/* SELOS COM ESCALA CORRIGIDA PELA FRAMER MOTION */}
+              {visibleStamps.map((item) => (
+                <motion.div
+                  key={item.id}
+                  drag={mode === 'edit'} dragConstraints={letterRef} dragElastic={0} dragMomentum={false}
+                  initial={false} animate={{ x: item.x, y: item.y }}
+                  onDragEnd={(e, info) => mode === 'edit' && onStampUpdate(item.id, { x: item.x + info.offset.x, y: item.y + info.offset.y })}
+                  className={`absolute z-30 ${mode === 'edit' ? 'cursor-grab active:cursor-grabbing group hover:z-40' : 'pointer-events-none'}`}
+                  style={{ top: 0, left: 0 }}
+                >
+                  {mode === 'edit' && (
+                    <div 
+                      onPointerDown={(e) => e.stopPropagation()} 
+                      className="absolute -top-12 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-white/95 backdrop-blur-md shadow-lg rounded-full px-2 py-1 opacity-0 group-hover:opacity-100 transition-opacity z-50 border border-neutral-200 pointer-events-auto"
+                    >
+                       <button type="button" onClick={() => onStampUpdate(item.id, { scale: Math.max(Math.round(((item.scale || 1) - 0.1) * 10) / 10, 0.5) })} className="w-7 h-7 flex items-center justify-center text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-full"><Minus size={14}/></button>
+                       <button type="button" onClick={() => onStampUpdate(item.id, { scale: Math.min(Math.round(((item.scale || 1) + 0.1) * 10) / 10, 2.5) })} className="w-7 h-7 flex items-center justify-center text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-full"><Plus size={14}/></button>
+                       <div className="w-px h-4 bg-neutral-300 mx-1"></div>
+                       <button type="button" onClick={() => onStampRemove(item.id)} className="w-7 h-7 flex items-center justify-center text-red-500 hover:text-red-700 hover:bg-red-50 rounded-full"><X size={14}/></button>
+                    </div>
+                  )}
+                  {/* DELEGAÇÃO DE ESCALA DIRETA PARA EVITAR SOBREPOSIÇÃO DO HOVER */}
+                  <div style={{ transform: `scale(${item.scale || 1})`, transformOrigin: 'top left', transition: 'transform 0.15s cubic-bezier(0.4, 0, 0.2, 1)' }}>
+                    <motion.div whileHover={mode === 'edit' ? { y: -2 } : {}}>
+                      <ClassicStamp stamp={item.stampData} size="tiny" />
+                    </motion.div>
+                  </div>
+                </motion.div>
+              ))}
+
+              {/* CAMADA 2: ADORNOS DIANTEIROS */}
+              {isTangocho && (
+                <motion.div 
+                  className="absolute origin-[32px_32px] pointer-events-none z-40"
+                  style={{ top: '0px', left: '0px', width: '100px', height: '160px' }}
+                  animate={mode === 'display' ? { rotate: [0, 4, -2, 2, 0] } : {}}
+                  transition={{ duration: 2.5, ease: "easeInOut", repeat: Infinity, repeatDelay: 1.5 }}
+                >
+                  <svg viewBox="0 0 100 160" className="w-full h-full drop-shadow-md">
+                    <defs>
+                      <linearGradient id="silver2" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#f8f9fa" />
+                        <stop offset="50%" stopColor="#94a3b8" />
+                        <stop offset="100%" stopColor="#475569" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M 32,24 C 42,24 42,40 32,40 C 27,40 28,34 32,34" fill="none" stroke="#dc2626" strokeWidth="2" />
+                    <path d="M 32,34 Q 20,80 28,135" fill="none" stroke="#dc2626" strokeWidth="1.5" />
+                    <circle cx="28" cy="139" r="5" fill="url(#silver2)" />
+                    <path d="M 24.5,141 A 3.5,3.5 0 0,0 31.5,141" fill="none" stroke="#333" strokeWidth="1" />
+                    <circle cx="28" cy="141" r="1.5" fill="#333" />
+                    <circle cx="28" cy="134" r="1.5" fill="none" stroke="#94a3b8" strokeWidth="1" />
+                  </svg>
+                </motion.div>
+              )}
+
+              {isGreeting && mode === 'edit' && (
+                <div className="absolute -bottom-14 left-1/2 -translate-x-1/2 text-[10px] text-neutral-500 uppercase tracking-widest whitespace-nowrap font-medium bg-white/60 px-5 py-2 rounded-full backdrop-blur-md shadow-sm z-50">
+                  Duplo clique para {cardView === 'cover' ? 'abrir e escrever' : 'fechar a capa'}
+                </div>
+              )}
+            </motion.div>
+          );
+        };
+
+        // ==========================================
+        // 5. SELOS (The Viewfinder Tool)
+        // ==========================================
+
+        const Estudio = () => {
+          const { setStamps, showToast, setActiveTab } = useContext(AppContext);
+          const [src, setSrc] = useState(null);
+          const [mediaType, setMediaType] = useState('image');
+          const [forgedStamp, setForgedStamp] = useState(null); 
+          const [stampName, setStampName] = useState(''); 
+          const fileInputRef = useRef(null);
+          const toolX = useMotionValue(0); const toolY = useMotionValue(0); const scaleMV = useMotionValue(1);
+          const innerX = useTransform(toolX, v => -v); const innerY = useTransform(toolY, v => -v);
+
+          const handleFileChange = (e) => {
+            const selected = e.target.files[0];
+            if (!selected) return;
+            const isVideo = selected.type.startsWith('video/');
+            setMediaType(isVideo ? 'video' : 'image');
+            
+            // CONVERSÃO ESTRITA PARA BASE64 PARA GARANTIR A PERSISTÊNCIA LOCAL
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                setSrc(event.target.result);
+                toolX.set(0); toolY.set(0); scaleMV.set(1); setForgedStamp(null); setStampName('');
+            };
+            reader.onerror = () => showToast("Erro ao ler arquivo. Arquivo corrompido?");
+            reader.readAsDataURL(selected);
+
+            if(fileInputRef.current) fileInputRef.current.value = '';
+          };
+
+          const handleForge = () => {
+            if (!src) return;
+            setForgedStamp({ id: Date.now().toString(), type: mediaType, src: src, panX: toolX.get(), panY: toolY.get(), scale: scaleMV.get(), name: '' }); 
+          };
+
+          const handleCatalog = () => {
+            setStamps(prev => [{ ...forgedStamp, name: stampName.trim() || 'Selo Anônimo' }, ...prev]);
+            showToast(mediaType === 'video' ? "Selo animado catalogado." : "Selo catalogado no acervo.");
+            setForgedStamp(null); setSrc(null); setStampName(''); setTimeout(() => setActiveTab('mesa'), 300);
+          };
+
+          const handleWheel = (e) => { scaleMV.set(Math.min(Math.max(scaleMV.get() + (e.deltaY * -0.0015), 0.1), 10)); };
+
+          return (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-h-screen pt-32 pb-32 flex flex-col items-center">
+              {!src && !forgedStamp && (
+                <div className="flex-1 flex items-center justify-center w-full px-10">
+                  <div onClick={() => fileInputRef.current?.click()} className="w-full max-w-2xl h-[400px] bg-white/80 backdrop-blur-md rounded-[2rem] border border-white/60 shadow-[0_8px_30px_rgba(0,0,0,0.06)] flex flex-col items-center justify-center cursor-pointer hover:bg-white hover:border-neutral-300 hover:shadow-xl transition-all group">
+                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*,video/*" onChange={handleFileChange} />
+                    <div className="w-20 h-20 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400 mb-8 group-hover:scale-110 group-hover:bg-amber-100 group-hover:text-amber-700 transition-all shadow-inner"><Plus size={32} strokeWidth={1.5} /></div>
+                    <h3 className="text-2xl font-serif font-medium text-neutral-800">Escolha a arte</h3>
+                    <span className="text-sm text-neutral-500 mt-2 text-center max-w-sm font-light">Aceita imagens e vídeos.</span>
+                  </div>
+                </div>
+              )}
+
+              {src && !forgedStamp && (
+                <div className="flex flex-col items-center w-full gap-12 px-4">
+                  <div onWheel={handleWheel} className="relative w-full max-w-[600px] h-[400px] sm:h-[550px] flex items-center justify-center cursor-crosshair">
+                    <motion.div className="absolute w-[300px] h-[300px] sm:w-[500px] sm:h-[500px] shadow-md rounded-lg bg-[#e5e5e5]/80 border border-neutral-300 overflow-hidden flex items-center justify-center backdrop-blur-sm">
+                      {mediaType === 'video' ? <motion.video src={src} autoPlay loop muted playsInline className="w-full h-full object-contain pointer-events-none opacity-40 grayscale-[50%]" style={{ scale: scaleMV }} /> : <motion.img src={src} className="w-full h-full object-contain pointer-events-none opacity-40 grayscale-[50%]" style={{ scale: scaleMV }} />}
+                    </motion.div>
+                    <motion.div drag dragConstraints={{ top: -400, bottom: 400, left: -400, right: 400 }} dragElastic={0.1} dragMomentum={false} style={{ x: toolX, y: toolY }} className="absolute z-20 w-[240px] h-[300px] bg-[#fdfdfd] rounded-[2rem] shadow-[0_40px_80px_rgba(0,0,0,0.4),inset_0_2px_4px_white,0_0_0_1px_rgba(0,0,0,0.1)] flex items-center justify-center cursor-grab active:cursor-grabbing">
+                      <div className="w-[160px] h-[210px] bg-gradient-to-br from-[#e4e4e7] to-[#d4d4d8] rounded-xl shadow-[inset_0_4px_12px_rgba(0,0,0,0.2),0_1px_1px_white] border border-[#a1a1aa] flex items-center justify-center">
+                        <div className="stamp-container w-[132px] h-[168px] relative">
+                          <div className="stamp-serration-bg"></div>
+                          <div className="absolute inset-[6px] overflow-hidden bg-neutral-100 z-10 rounded-[1px]">
+                            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px]">
+                              {mediaType === 'video' ? <motion.video src={src} autoPlay loop muted playsInline className="w-full h-full object-contain pointer-events-none shadow-[inset_0_0_20px_rgba(0,0,0,0.1)]" style={{ x: innerX, y: innerY, scale: scaleMV }} /> : <motion.img src={src} draggable={false} className="w-full h-full object-contain pointer-events-none shadow-[inset_0_0_20px_rgba(0,0,0,0.1)]" style={{ x: innerX, y: innerY, scale: scaleMV }} />}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </div>
+                  <div className="fixed bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-2 z-[100] bg-white/90 backdrop-blur-xl px-3 py-3 rounded-full shadow-[0_15px_40px_rgba(0,0,0,0.1)] border border-neutral-200/50">
+                     <button onClick={() => setSrc(null)} className="w-12 h-12 flex items-center justify-center text-neutral-500 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors" title="Descartar"><Trash2 size={18} /></button>
+                     <button onClick={handleForge} className="flex items-center gap-3 bg-neutral-900 text-white pl-6 pr-8 py-3 rounded-full text-sm font-medium hover:bg-neutral-800 hover:-translate-y-0.5 transition-all shadow-xl ml-2"><Check size={16} /> Forjar Selo</button>
+                  </div>
+                </div>
+              )}
+
+              {forgedStamp && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 flex flex-col items-center justify-center w-full px-10 gap-16 pt-10">
+                  <div className="flex flex-col items-center gap-12 w-full max-w-xl">
+                     <input type="text" placeholder="Nomeie a sua obra" autoFocus className="w-full text-[2.5rem] font-serif text-neutral-800 text-center bg-transparent outline-none placeholder:text-neutral-400/60 transition-colors focus:placeholder:opacity-0 drop-shadow-sm" value={stampName} onChange={(e) => setStampName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleCatalog()} />
+                     <motion.div className="relative group" animate={{ y: [0, -10, 0] }} transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}>
+                       <ClassicStamp stamp={forgedStamp} size="large" />
+                     </motion.div>
+                  </div>
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: stampName.trim() ? 1 : 0.3 }} className="fixed bottom-16">
+                     <button onClick={handleCatalog} className="flex items-center gap-3 text-neutral-500 hover:text-neutral-900 transition-colors tracking-[0.3em] uppercase text-xs font-semibold bg-white/50 backdrop-blur-sm px-6 py-3 rounded-full shadow-sm">Pressione Enter para catalogar <ArrowRight size={16} /></button>
+                  </motion.div>
+                </motion.div>
+              )}
+            </motion.div>
+          );
+        };
+
+        // ==========================================
+        // 6. AS PASTAS (Reprojeto Arquitetônico)
+        // ==========================================
+
+        const MiniFolder = ({ title, subtitle, color = 'yellow', items, onClick, onSelectItem, isStamps = true }) => {
+          const [isHovered, setIsHovered] = useState(false);
+          const topItems = items.slice(0, 3);
+          
+          const THEMES = {
+            yellow: { bgBack: 'bg-[#eebf4a]', borderBack: 'border-[#dca72f]', bgFront: 'bg-[#fde047]/80', text: 'text-amber-900', textSub: 'text-amber-800/80', line: 'bg-amber-900/15' },
+            pink: { bgBack: 'bg-[#ff4d85]', borderBack: 'border-[#db2777]', bgFront: 'bg-[#fbcfe8]/80', text: 'text-pink-950', textSub: 'text-pink-900/80', line: 'bg-pink-900/15' },
+            red: { bgBack: 'bg-[#991b1b]', borderBack: 'border-[#7f1d1d]', bgFront: 'bg-[#fca5a5]/80', text: 'text-red-950', textSub: 'text-red-900/80', line: 'bg-red-900/15' },
+            crimson: { bgBack: 'bg-[#900b2c]', borderBack: 'bg-[#5e0c1a]', bgFront: 'bg-[#900b2c]/90', text: 'text-rose-50', textSub: 'text-rose-200/80', line: 'bg-rose-200/20' }
+          };
+          const theme = THEMES[color] || THEMES.yellow;
+
+          return (
+            <div className="flex flex-col items-center">
+              <motion.div className="relative w-40 h-52 cursor-pointer group perspective-[1500px]" onClick={onClick} onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)} whileHover={{ zIndex: 50 }}>
+                
+                {/* ABA TRASEIRA */}
+                <div className={`absolute inset-0 top-2 ${theme.bgBack} rounded-xl shadow-lg border ${theme.borderBack} z-0 overflow-hidden`}>
+                   <div className="absolute top-4 left-4 w-16 h-1.5 bg-black/10 rounded-full"></div>
+                </div>
+                
+                {/* ITENS - EFEITO LEQUE */}
+                <div className="absolute inset-x-0 bottom-8 grid place-items-end justify-center z-10 pointer-events-none overflow-visible">
+                  {items.length === 0 ? <span className={`col-start-1 row-start-1 text-[10px] ${theme.textSub} font-medium uppercase tracking-widest mb-10`}>Vazia</span> : topItems.map((item, idx) => {
+                    const mid = (topItems.length - 1) / 2; 
+                    const offset = idx - mid;
+                    const fmt = !isStamps ? FORMATS[item.format || 'classic'] : null;
+                    const thumbScale = !isStamps ? Math.min(80 / fmt.closedW, 80 / fmt.closedH) : 1;
+                    const scaledW = !isStamps ? fmt.closedW * thumbScale : undefined;
+                    const scaledH = !isStamps ? fmt.closedH * thumbScale : undefined;
+
+                    return (
+                    <motion.div key={item.id} 
+                      initial={false} 
+                      animate={{ 
+                        y: isHovered ? -130 : -90, 
+                        rotate: isHovered ? offset * 20 : offset * 10, 
+                        x: isHovered ? offset * 45 : offset * 20 
+                      }} 
+                      transition={{ type: 'spring', stiffness: 250, damping: 20 }} 
+                      className="col-start-1 row-start-1 origin-bottom shadow-2xl" 
+                      style={{ zIndex: 40 - idx }} 
+                      onClick={(e) => { if(isHovered && onSelectItem){ e.stopPropagation(); onSelectItem(item); setIsHovered(false); }}}>
+                      {isStamps ? (
+                        <div className="hover:scale-110 transition-transform"><ClassicStamp stamp={item} size="small" /></div>
+                      ) : (
+                        <div style={{ width: scaledW + 8, height: scaledH + 8 }} className="flex items-center justify-center p-1 rounded-sm shadow-xl overflow-hidden bg-white/30 backdrop-blur-md border border-white/60 hover:scale-110 transition-transform pointer-events-auto">
+                          <div style={{ transform: `scale(${thumbScale})`, transformOrigin: 'top left', width: fmt.closedW, height: fmt.closedH }} className="pointer-events-none">
+                              <LetterCanvas mode="thumbnail" contents={item.contents} stamps={item.stamps} coverImage={item.coverImage} textPos={item.textPos} extraTexts={item.extraTexts} drawings={item.drawings} format={item.format} paper={item.paper} ink={item.ink} font={item.font} align={item.align} />
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  )})}
+                </div>
+
+                {/* ABA FRONTAL */}
+                <motion.div animate={{ rotateY: isHovered ? -18 : 0 }} style={{ originX: 0, originY: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 30 }} className={`absolute inset-0 top-2 ${theme.bgFront} backdrop-blur-xl rounded-xl border border-white/60 shadow-[5px_10px_20px_rgba(0,0,0,0.15)] z-20 flex flex-col justify-end p-5`}>
+                  <h3 className={`text-sm font-['Noto_Serif_JP'] font-bold ${theme.text} tracking-wider drop-shadow-sm`}>{title}</h3>
+                  <p className={`text-[9px] ${theme.textSub} font-sans uppercase tracking-[0.3em] mt-1 font-medium`}>{subtitle}</p>
+                  <div className={`w-full h-[2px] ${theme.line} mt-4 mb-1.5 rounded-full`}></div><div className={`w-3/4 h-[2px] ${theme.line} rounded-full`}></div>
+                </motion.div>
+
+              </motion.div>
+            </div>
+          );
+        };
+
+        const LargeFolder = ({ title, subtitle, color, items, onClick, isStamps = false }) => {
+          const THEMES = {
+            yellow: { bgBack: 'bg-[#eebf4a]', borderBack: 'border-[#dca72f]', bgFront: 'bg-[#fde047]/70', text: 'text-amber-900', textSub: 'text-amber-800/70', line: 'bg-amber-900/10' },
+            pink: { bgBack: 'bg-[#ff4d85]', borderBack: 'border-[#db2777]', bgFront: 'bg-[#fbcfe8]/80', text: 'text-pink-950', textSub: 'text-pink-900/70', line: 'bg-pink-900/10' },
+            red: { bgBack: 'bg-[#991b1b]', borderBack: 'border-[#7f1d1d]', bgFront: 'bg-[#fca5a5]/80', text: 'text-red-950', textSub: 'text-red-900/70', line: 'bg-red-900/10' },
+            crimson: { bgBack: 'bg-[#900b2c]', borderBack: 'bg-[#5e0c1a]', bgFront: 'bg-[#900b2c]/90', text: 'text-rose-50', textSub: 'text-rose-200/80', line: 'bg-rose-200/20' }
+          };
+          const theme = THEMES[color] || THEMES.yellow;
+          const [isHovered, setIsHovered] = useState(false);
+
+          return (
+            <motion.div whileHover={{ y: -15, zIndex: 50 }} whileTap={{ scale: 0.98 }} onClick={onClick} onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)} className="relative w-80 h-[28rem] cursor-pointer group perspective-[1500px]">
+              
+              {/* ABA TRASEIRA */}
+              <div className={`absolute inset-0 top-5 ${theme.bgBack} rounded-3xl shadow-xl border ${theme.borderBack} z-0 overflow-hidden`}>
+                 <div className="absolute top-8 left-8 w-24 h-2 bg-black/10 rounded-full"></div>
+              </div>
+              
+              {/* ITENS - EFEITO LEQUE */}
+              <div className="absolute inset-x-0 bottom-12 grid place-items-end justify-center z-10 pointer-events-none overflow-visible">
+                {items.length > 0 && items.slice(0, 6).map((item, idx) => {
+                   const mid = (Math.min(items.length, 6) - 1) / 2; 
+                   const offset = idx - mid;
+                   const fmt = !isStamps ? FORMATS[item.format || 'classic'] : null;
+                   
+                   const thumbScale = !isStamps ? Math.min(160 / fmt.closedW, 160 / fmt.closedH) : 1;
+                   const scaledW = !isStamps ? fmt.closedW * thumbScale : undefined;
+                   const scaledH = !isStamps ? fmt.closedH * thumbScale : undefined;
+
+                   return (
+                     <motion.div key={item.id} 
+                       initial={false} 
+                       animate={{ 
+                         y: isHovered ? -260 : -170, 
+                         rotate: isHovered ? offset * 12 : offset * 6, 
+                         x: isHovered ? offset * 50 : offset * 25 
+                       }} 
+                       transition={{ type: 'spring', stiffness: 250, damping: 25, delay: idx * 0.03 }} 
+                       className="col-start-1 row-start-1 origin-bottom shadow-2xl" 
+                       style={{ zIndex: 40 - idx }}>
+                       {isStamps ? <ClassicStamp stamp={item} size="normal" /> : (
+                          <div style={{ width: scaledW + 16, height: scaledH + 16 }} className="flex items-center justify-center p-2 rounded-sm shadow-xl bg-white/30 backdrop-blur-md border border-white/60 pointer-events-none">
+                             <div style={{ transform: `scale(${thumbScale})`, transformOrigin: 'top left', width: fmt.closedW, height: fmt.closedH }}>
+                                <LetterCanvas mode="thumbnail" contents={item.contents} stamps={item.stamps} coverImage={item.coverImage} textPos={item.textPos} extraTexts={item.extraTexts || []} drawings={item.drawings || []} format={item.format} paper={item.paper} ink={item.ink} font={item.font} align={item.align} />
+                             </div>
+                          </div>
+                       )}
+                     </motion.div>
+                   );
+                })}
+              </div>
+
+              {/* ABA FRONTAL */}
+              <motion.div animate={{ rotateX: isHovered ? -12 : 0, rotateY: isHovered ? -20 : 0, x: isHovered ? -15 : 0 }} style={{ originX: 0, originY: 1 }} transition={{ type: 'spring', stiffness: 250, damping: 30 }} className={`absolute inset-0 top-5 ${theme.bgFront} backdrop-blur-2xl rounded-3xl border border-white/60 shadow-[15px_20px_40px_rgba(0,0,0,0.15)] z-20 flex flex-col justify-end p-10`}>
+                <FolderClosed size={32} className={`${theme.text} mb-8 opacity-70`} />
+                <h3 className={`text-3xl font-serif font-bold ${theme.text} tracking-wide`}>{title}</h3>
+                <p className={`text-sm ${theme.textSub} font-sans uppercase tracking-[0.3em] mt-3 mb-6 font-semibold`}>{subtitle}</p>
+                <div className={`w-full h-[2px] ${theme.line} mt-6 mb-3 rounded-full`}></div>
+                <div className="flex justify-between items-center mt-3"><div className={`w-2/3 h-[2px] ${theme.line} rounded-full`}></div><span className={`text-sm font-mono font-bold ${theme.text}`}>{items.length} itens</span></div>
+              </motion.div>
+
+            </motion.div>
+          );
+        };
+
+        const Arquivo = () => {
+          const { stamps, letters, deleteStamp, showToast } = useContext(AppContext);
+          const [openedFolder, setOpenedFolder] = useState(null); 
+          const [expandedItem, setExpandedItem] = useState(null); 
+          const [modalScale, setModalScale] = useState(1);
+          const [isExporting, setIsExporting] = useState(false);
+
+          useEffect(() => {
+            if (expandedItem && expandedItem.type === 'letter') {
+              const fmt = FORMATS[expandedItem.data.format || 'classic'];
+              const scaleY = (window.innerHeight - 160) / fmt.closedH;
+              const scaleX = (window.innerWidth - 100) / fmt.w;
+              setModalScale(Math.min(scaleX, scaleY, 2));
+            }
+          }, [expandedItem]);
+
+          const handleDownloadExpanded = () => {
+             if (!expandedItem) return;
+
+             if (expandedItem.type === 'stamp') {
+                // Selos: baixa a mídia original crua (incluindo GIFs e Vídeos em movimento)
+                showToast("Extraindo obra original...");
+                const link = document.createElement('a');
+                link.download = `Selo_${expandedItem.data.name || 'Epistola'}.${expandedItem.data.type === 'video' ? 'mp4' : 'png'}`;
+                link.href = expandedItem.data.src;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+             } else {
+                // Cartas: Renderiza via html2canvas
+                const el = document.getElementById('expanded-letter-export');
+                if (!el || !window.html2canvas) return;
+                
+                setIsExporting(true);
+                showToast("Secando a tinta (exportando)...");
+                
+                setTimeout(() => {
+                   window.html2canvas(el, {
+                      useCORS: true,
+                      backgroundColor: null,
+                      scale: 2 // Alta resolução
+                   }).then(canvas => {
+                      const link = document.createElement('a');
+                      link.download = `Carta_Epistola_${Date.now()}.png`;
+                      link.href = canvas.toDataURL('image/png');
+                      link.click();
+                      showToast("Carta exportada com sucesso.");
+                   }).catch(err => {
+                      console.error(err);
+                      showToast("Falha ao exportar carta.");
+                   }).finally(() => {
+                      setIsExporting(false);
+                   });
+                }, 100);
+             }
+          };
+
+          return (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-h-screen pt-40 pb-32 px-6 lg:px-10 flex flex-col items-center">
+              {!openedFolder ? (
+                <div className="flex flex-col items-center w-full">
+                  <div className="text-center mb-20"><h1 className="text-5xl font-serif font-bold text-neutral-900 mb-4 drop-shadow-sm tracking-tight">Acervo Físico</h1><p className="text-base text-neutral-500 font-medium tracking-wide">Passe o mouse para revelar. Clique para expandir.</p></div>
+                  <motion.div layout className="flex flex-wrap gap-20 md:gap-32 items-center justify-center w-full max-w-6xl mx-auto">
+                    <LargeFolder title="Selos" subtitle="Coleção Completa" color="yellow" items={stamps} isStamps={true} onClick={() => setOpenedFolder('stamps')} />
+                    <LargeFolder title="Cartas" subtitle="Correspondências" color="pink" items={letters} isStamps={false} onClick={() => setOpenedFolder('letters')} />
+                  </motion.div>
+                </div>
+              ) : (
+                <div className="w-full max-w-7xl h-full flex flex-col pb-10">
+                  <div className="flex justify-between items-center mb-12 bg-white/80 backdrop-blur-xl px-10 py-6 rounded-full border border-white/60 shadow-[0_10px_30px_rgba(0,0,0,0.08)]">
+                    <h2 className="text-2xl font-serif font-bold text-neutral-900 tracking-tight">{openedFolder === 'stamps' ? 'Pasta de Selos Forjados' : 'Pasta de Cartas Preservadas'}</h2>
+                    <button onClick={() => setOpenedFolder(null)} className="text-sm uppercase tracking-[0.2em] font-bold text-neutral-500 hover:text-neutral-900 hover:bg-white px-6 py-2 rounded-full transition-all flex items-center gap-3"><X size={16} strokeWidth={2.5} /> Fechar Pasta</button>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto no-scrollbar pb-20">
+                    {openedFolder === 'stamps' && (
+                      <motion.div layout className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-16 px-4">
+                        {stamps.length === 0 ? <p className="text-neutral-400 col-span-full text-center text-lg font-medium">Pasta vazia.</p> : stamps.map(stamp => (
+                          <motion.div layout key={stamp.id} className="flex flex-col items-center gap-6 group">
+                            <div onClick={() => setExpandedItem({ type: 'stamp', data: stamp })} className="hover:scale-110 transition-transform cursor-pointer relative"><ClassicStamp stamp={stamp} size="normal" /></div>
+                            <div className="flex items-center justify-between w-full px-4 opacity-70 group-hover:opacity-100 transition-opacity">
+                              <span className="text-sm font-serif font-bold text-neutral-700 truncate max-w-[120px]">{stamp.name || 'Selo Anônimo'}</span>
+                              <button onClick={() => deleteStamp(stamp.id)} className="text-neutral-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0 bg-white hover:bg-red-50 p-2.5 rounded-full shadow-md border border-transparent hover:border-red-200"><Trash2 size={16} /></button>
+                            </div>
+                          </motion.div>
+                        ))}
+                      </motion.div>
+                    )}
+
+                    {openedFolder === 'letters' && (
+                      <motion.div layout className="flex flex-wrap justify-center gap-16">
+                        {letters.length === 0 ? <p className="text-neutral-400 text-lg font-medium">Pasta vazia.</p> : letters.map(letter => {
+                          const fmt = FORMATS[letter.format || 'classic'];
+                          
+                          // ESCALA CORRIGIDA PARA A GRID DE CARTAS
+                          const thumbScale = Math.min(220 / fmt.closedW, 220 / fmt.closedH);
+                          const scaledW = fmt.closedW * thumbScale;
+                          const scaledH = fmt.closedH * thumbScale;
+
+                          return (
+                          <motion.div layout key={letter.id} onClick={() => setExpandedItem({ type: 'letter', data: letter })} className="relative flex items-center justify-center hover:scale-105 transition-all cursor-pointer group bg-transparent" style={{ width: scaledW + 16, height: scaledH + 16 }}>
+                             <div style={{ width: scaledW, height: scaledH }} className="drop-shadow-2xl">
+                                <div style={{ transform: `scale(${thumbScale})`, transformOrigin: 'top left', width: fmt.closedW, height: fmt.closedH }} className="pointer-events-none">
+                                   <LetterCanvas mode="thumbnail" contents={letter.contents} stamps={letter.stamps} coverImage={letter.coverImage} textPos={letter.textPos} extraTexts={letter.extraTexts || []} drawings={letter.drawings || []} format={letter.format} paper={letter.paper} ink={letter.ink} font={letter.font} align={letter.align} />
+                                </div>
+                             </div>
+                          </motion.div>
+                        )})}
+                      </motion.div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <AnimatePresence>
+                {expandedItem && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[200] overflow-y-auto overflow-x-auto bg-black/90 backdrop-blur-2xl p-8 sm:p-12 cursor-pointer flex justify-center items-start" onClick={() => setExpandedItem(null)}>
+                     
+                     {/* BOTOES FLUTUANTES DO MODAL */}
+                     <div className="fixed top-10 right-10 flex gap-4 z-[250]">
+                         <button onClick={(e) => { e.stopPropagation(); handleDownloadExpanded(); }} className="text-white/60 hover:text-white hover:bg-white/20 transition-all duration-300 p-4 rounded-full backdrop-blur-md" title="Baixar Arte">
+                             <Download size={24} strokeWidth={2} />
+                         </button>
+                         <button onClick={() => setExpandedItem(null)} className="text-white/60 hover:text-white hover:bg-white/20 hover:rotate-90 transition-all duration-300 p-4 rounded-full backdrop-blur-md">
+                             <X size={28} strokeWidth={2} />
+                         </button>
+                     </div>
+
+                     <div className={`min-h-full flex flex-col items-center justify-center pointer-events-none w-full gap-8 ${isExporting ? 'exporting-canvas' : ''}`}>
+                       <motion.div initial={{ scale: 0.9, y: 30 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 30 }} transition={{ type: "spring", damping: 25, stiffness: 200 }} onClick={(e) => e.stopPropagation()} className="relative flex justify-center items-center cursor-default pointer-events-auto my-auto">
+                         {expandedItem.type === 'stamp' ? (
+                            <div className="flex flex-col items-center gap-12">
+                              <div className="scale-[2.5] origin-center drop-shadow-[0_40px_80px_rgba(0,0,0,0.8)]"><ClassicStamp stamp={expandedItem.data} size="normal" /></div>
+                              
+                              {/* Efeito Fine-Art: Nome com as Cores do Selo */}
+                              {expandedItem.data.type === 'image' ? (
+                                 <span 
+                                   className="text-6xl font-serif font-black tracking-tight"
+                                   style={{
+                                     backgroundImage: `url(${expandedItem.data.src})`,
+                                     backgroundSize: 'cover',
+                                     backgroundPosition: 'center',
+                                     WebkitBackgroundClip: 'text',
+                                     WebkitTextFillColor: 'transparent',
+                                     filter: 'drop-shadow(0 4px 12px rgba(255,255,255,0.1)) brightness(1.2) contrast(1.2)'
+                                   }}
+                                 >
+                                   {expandedItem.data.name || 'Selo Anônimo'}
+                                 </span>
+                              ) : (
+                                 <span className="text-6xl font-serif font-black tracking-tight text-white drop-shadow-md">
+                                   {expandedItem.data.name || 'Selo Anônimo'}
+                                 </span>
+                              )}
+                            </div>
+                         ) : (
+                            <div style={{ transform: `scale(${modalScale})`, transformOrigin: 'center' }} className="drop-shadow-[0_50px_100px_rgba(0,0,0,0.8)]">
+                               <LetterCanvas id="expanded-letter-export" mode="display" contents={expandedItem.data.contents} stamps={expandedItem.data.stamps} coverImage={expandedItem.data.coverImage} textPos={expandedItem.data.textPos} extraTexts={expandedItem.data.extraTexts || []} drawings={expandedItem.data.drawings || []} format={expandedItem.data.format} paper={expandedItem.data.paper} ink={expandedItem.data.ink} font={expandedItem.data.font} align={expandedItem.data.align} cardView="inside" />
+                            </div>
+                         )}
+                       </motion.div>
+                     </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          );
+        };
+
+        // ==========================================
+        // 8. O PERFIL
+        // ==========================================
+
+        const Perfil = () => {
+          const { stamps, letters, receivedLetters, userProfile, setUserProfile, favoriteStamps, setFavoriteStamps, showToast } = useContext(AppContext);
+          const [isSelectingStamp, setIsSelectingStamp] = useState(null);
+          const [isEditingProfile, setIsEditingProfile] = useState(false);
+          const fileRef = useRef(null);
+
+          const handleProfileChange = (field, value) => {
+            setUserProfile(prev => ({ ...prev, [field]: value }));
+          };
+
+          const handleAvatarChange = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              const reader = new FileReader();
+              reader.onload = (event) => handleProfileChange('avatar', event.target.result);
+              reader.readAsDataURL(file);
+            }
+          };
+
+          const handleSelectFavorite = (stamp) => {
+            setFavoriteStamps(prev => {
+              const newFavs = [...prev];
+              newFavs[isSelectingStamp] = stamp;
+              return newFavs;
+            });
+            setIsSelectingStamp(null);
+            showToast("Selo de destaque atualizado.");
+          };
+
+          const removeFavorite = (idx, e) => {
+            e.stopPropagation();
+            setFavoriteStamps(prev => {
+              const newFavs = [...prev];
+              newFavs[idx] = null;
+              return newFavs;
+            });
+          };
+
+          return (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-h-screen pt-32 pb-32 px-6 lg:px-10 flex flex-col items-center relative overflow-hidden">
+              
+              {/* Efeitos Ambientais Estéticos Exclusivos do Perfil */}
+              <div className="absolute top-0 left-1/4 w-[40rem] h-[40rem] bg-amber-300/10 rounded-full blur-[120px] pointer-events-none" />
+              <div className="absolute bottom-0 right-1/4 w-[30rem] h-[30rem] bg-pink-400/10 rounded-full blur-[100px] pointer-events-none" />
+
+              <div className="w-full max-w-7xl flex flex-col lg:flex-row gap-12 items-start relative z-10">
+                
+                {/* LEFT COLUMN: Identity Card */}
+                <motion.div 
+                  animate={{ y: [-5, 5, -5] }}
+                  transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                  className="w-full lg:w-[300px] flex flex-col gap-6 bg-white/40 backdrop-blur-3xl p-6 rounded-[2rem] border border-white/70 shadow-[0_20px_50px_rgba(0,0,0,0.06)] shrink-0 h-fit relative"
+                >
+                   <button 
+                      onClick={() => setIsEditingProfile(!isEditingProfile)} 
+                      className={`absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center transition-all shadow-sm ${isEditingProfile ? 'bg-neutral-900 text-white' : 'bg-white/80 text-neutral-500 hover:text-neutral-900 hover:bg-white'}`}
+                      title={isEditingProfile ? "Salvar Perfil" : "Editar Perfil"}
+                   >
+                      {isEditingProfile ? <Check size={14} /> : <Edit2 size={14} />}
+                   </button>
+
+                   <div className="flex justify-center mt-6">
+                     <div className={`relative w-36 h-36 rounded-full bg-white/60 border-[6px] border-white shadow-[0_10px_25px_rgba(0,0,0,0.08)] overflow-hidden group ${isEditingProfile ? 'cursor-pointer' : ''}`} onClick={() => isEditingProfile && fileRef.current?.click()}>
+                       <input type="file" ref={fileRef} className="hidden" accept="image/*" onChange={handleAvatarChange} />
+                       {userProfile.avatar ? (
+                         <img src={userProfile.avatar} className="w-full h-full object-cover" alt="Avatar" />
+                       ) : (
+                         <div className="w-full h-full flex flex-col items-center justify-center text-neutral-400 gap-2">
+                            <User size={48} strokeWidth={1.5} />
+                         </div>
+                       )}
+                       {isEditingProfile && (
+                         <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Camera size={32} className="text-white" />
+                         </div>
+                       )}
+                     </div>
+                   </div>
+
+                   <div className="flex flex-col gap-3 text-center px-2">
+                      {isEditingProfile ? (
+                        <>
+                          <input 
+                            type="text" 
+                            value={userProfile.name} 
+                            onChange={(e) => handleProfileChange('name', e.target.value)}
+                            className="text-3xl font-serif font-bold text-neutral-900 bg-white/50 outline-none text-center border-b-2 border-neutral-300 focus:border-neutral-900 transition-colors w-full rounded-t-sm"
+                            placeholder="O seu nome..."
+                          />
+                          <textarea 
+                            value={userProfile.bio}
+                            onChange={(e) => handleProfileChange('bio', e.target.value)}
+                            className="text-sm text-neutral-600 bg-white/50 outline-none resize-none w-full h-24 text-center border-2 border-neutral-200 focus:border-neutral-900 rounded-lg p-2 transition-colors font-medium leading-relaxed"
+                            placeholder="A sua biografia literária..."
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <h2 className="text-3xl font-serif font-bold text-neutral-900 break-words">{userProfile.name || 'Sem Nome'}</h2>
+                          <p className="text-sm text-neutral-600 font-medium leading-relaxed">{userProfile.bio}</p>
+                        </>
+                      )}
+                   </div>
+
+                   <div className="w-full h-px bg-black/5 my-2"></div>
+
+                   <div className="grid grid-cols-3 gap-2 text-center pb-2">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-2xl font-serif font-bold text-neutral-900">{stamps.length}</span>
+                        <span className="text-[9px] uppercase tracking-widest text-neutral-500 font-bold">Selos</span>
+                      </div>
+                      <div className="flex flex-col gap-1 border-x border-black/10">
+                        <span className="text-2xl font-serif font-bold text-neutral-900">{letters.length}</span>
+                        <span className="text-[9px] uppercase tracking-widest text-neutral-500 font-bold">Cartões</span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="text-2xl font-serif font-bold text-neutral-900">{receivedLetters.length}</span>
+                        <span className="text-[9px] uppercase tracking-widest text-neutral-500 font-bold">Inbox</span>
+                      </div>
+                   </div>
+                </motion.div>
+
+                {/* RIGHT COLUMN: Collections */}
+                <div className="flex-1 flex flex-col gap-12 w-full">
+                  
+                  <div className="bg-white/40 backdrop-blur-md p-10 rounded-3xl border border-white/60 shadow-[0_10px_30px_rgba(0,0,0,0.03)]">
+                    <h3 className="text-sm uppercase tracking-[0.3em] font-bold text-neutral-500 pl-4 border-l-2 border-neutral-300 mb-8">Coleção de Destaque</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                      {[0, 1, 2].map(idx => (
+                        <div 
+                          key={idx} 
+                          onClick={() => setIsSelectingStamp(idx)}
+                          className="h-[280px] rounded-2xl bg-white/50 backdrop-blur-xl border border-white shadow-sm flex flex-col items-center justify-center cursor-pointer hover:bg-white hover:shadow-md transition-all group relative pt-4"
+                        >
+                          {favoriteStamps[idx] ? (
+                            <div className="relative w-full h-full flex flex-col items-center justify-center group/fav">
+                              <ClassicStamp stamp={favoriteStamps[idx]} size="large" />
+                              
+                              <div className="absolute -bottom-2 bg-white/90 backdrop-blur-sm border border-neutral-200/60 shadow-[0_10px_20px_rgba(0,0,0,0.05)] px-5 py-2 rounded-sm flex flex-col items-center opacity-0 group-hover/fav:opacity-100 group-hover/fav:translate-y-2 transition-all duration-300 pointer-events-none">
+                                 <span className="text-[8px] uppercase tracking-widest text-neutral-400 font-bold mb-0.5">Obra</span>
+                                 <span className="text-xs font-serif font-bold text-neutral-800 tracking-wider truncate max-w-[140px]">{favoriteStamps[idx].name || 'Anônimo'}</span>
+                              </div>
+                              
+                              <button onClick={(e) => removeFavorite(idx, e)} className="absolute top-4 right-4 w-8 h-8 bg-white text-red-500 rounded-full shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:scale-110">
+                                <X size={14}/>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center gap-3 text-neutral-400 opacity-60 group-hover:opacity-100 transition-opacity">
+                              <Plus size={32} strokeWidth={1} />
+                              <span className="text-xs uppercase tracking-widest font-semibold">Exibir Selo</span>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="bg-white/40 backdrop-blur-md p-10 rounded-3xl border border-white/60 shadow-[0_10px_30px_rgba(0,0,0,0.03)] flex flex-col md:flex-row justify-between items-center gap-8">
+                    <div className="flex flex-col gap-2">
+                       <h3 className="text-3xl font-serif font-bold text-neutral-900">Correspondência Recebida</h3>
+                       <p className="text-base text-neutral-500 font-medium">Cartas entregues por outros autores.</p>
+                    </div>
+                    <MiniFolder title="Recebidas" subtitle="Santuário" color="red" items={receivedLetters} isStamps={false} onClick={() => showToast("A pasta de recebidas está sendo aberta...")} />
+                  </div>
+
+                </div>
+
+              </div>
+
+              {/* Modal to Select Stamp */}
+              <AnimatePresence>
+                {isSelectingStamp !== null && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 backdrop-blur-sm p-6 overflow-y-auto" onClick={() => setIsSelectingStamp(null)}>
+                    <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} onClick={e => e.stopPropagation()} className="bg-white/90 backdrop-blur-2xl p-10 rounded-3xl shadow-2xl border border-white max-w-4xl w-full max-h-[80vh] flex flex-col my-auto">
+                      <div className="flex justify-between items-center mb-8">
+                        <h3 className="text-xl font-serif font-bold text-neutral-900">Selecionar Selo de Destaque</h3>
+                        <button onClick={() => setIsSelectingStamp(null)} className="text-neutral-400 hover:text-neutral-900 transition-colors bg-neutral-100 hover:bg-neutral-200 p-2 rounded-full"><X size={16} /></button>
+                      </div>
+                      <div className="flex-1 overflow-y-auto no-scrollbar">
+                        {stamps.length === 0 ? (
+                          <p className="text-neutral-500 text-center py-10">Você ainda não forjou nenhum selo.</p>
+                        ) : (
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 px-2 pb-10">
+                            {stamps.map(stamp => (
+                              <div key={stamp.id} onClick={() => handleSelectFavorite(stamp)} className="flex flex-col items-center gap-4 cursor-pointer group">
+                                <div className="group-hover:scale-105 transition-transform"><ClassicStamp stamp={stamp} size="small" /></div>
+                                <span className="text-xs font-bold text-neutral-500 group-hover:text-neutral-900 truncate max-w-full">{stamp.name || 'Anônimo'}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          );
+        };
+
+        const Mesa = () => {
+          const { stamps, setLetters, showToast } = useContext(AppContext);
+          
+          const [contents, setContents] = useState({ main: '', cover: '', left: '', right: '' });
+          const [textPos, setTextPos] = useState({ main: {x:0, y:0}, cover: {x:0, y:0}, left: {x:0, y:0}, right: {x:0, y:0} });
+          const [letterStamps, setLetterStamps] = useState([]);
+          const [drawings, setDrawings] = useState([]);
+          const [extraTexts, setExtraTexts] = useState([]);
+          const [coverMedia, setCoverMedia] = useState(null);
+          const letterRef = useRef(null);
+          
+          const [font, setFont] = useState('serif');
+          const [align, setAlign] = useState('left');
+          const [paper, setPaper] = useState('cream');
+          const [ink, setInk] = useState('black');
+          const [format, setFormat] = useState('classic');
+          const [isDrawingMode, setIsDrawingMode] = useState(false);
+          const [penColor, setPenColor] = useState('black');
+          
+          const [cardView, setCardView] = useState('cover');
+
+          const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+          const [activeMenu, setActiveMenu] = useState(null); 
+          const [isExporting, setIsExporting] = useState(false);
+
+          const handleFormatChange = (newFormat) => {
+            setFormat(newFormat);
+            setCardView('cover');
+            setActiveMenu(null);
+          };
+
+          const addStampToLetter = (stamp) => {
+            setLetterStamps(prev => [...prev, { 
+              id: Math.random().toString(), 
+              stampData: stamp, 
+              x: 100 + Math.random() * 20, 
+              y: 20 + Math.random() * 20,
+              scale: 1,
+              view: (format === 'greeting') ? cardView : 'main' 
+            }]);
+            setIsDrawerOpen(false); 
+          };
+
+          const handleAddExtraText = () => {
+            setExtraTexts(prev => [...prev, {
+              id: Date.now().toString(),
+              content: '',
+              x: 150, y: 150,
+              font: font, align: align, color: INKS[ink],
+              view: (format === 'greeting') ? cardView : 'main'
+            }]);
+          };
+
+          const handleExtraTextUpdate = (id, newProps) => {
+            setExtraTexts(prev => prev.map(t => t.id === id ? { ...t, ...newProps } : t));
+          };
+
+          const handleExtraTextRemove = (id) => {
+            setExtraTexts(prev => prev.filter(t => t.id !== id));
+          };
+
+          const handleStampUpdate = (id, newProps) => {
+            setLetterStamps(prev => prev.map(s => s.id === id ? { ...s, ...newProps } : s));
+          };
+
+          const handleTextPosUpdate = (section, newPos) => {
+            setTextPos(prev => ({ ...prev, [section]: newPos }));
+          };
+
+          const handleArchiveLetter = () => {
+            const hasContent = Object.values(contents).some(text => text && text.trim().length > 0) || coverMedia || drawings.length > 0 || extraTexts.length > 0;
+            if (!hasContent && letterStamps.length === 0) {
+              showToast("A carta está vazia.");
+              return;
+            }
+            const newLetter = {
+              id: Date.now().toString(),
+              contents, stamps: letterStamps, coverImage: coverMedia, textPos, drawings, extraTexts,
+              font, align, paper, ink, format, 
+              date: new Date().toLocaleDateString()
+            };
+            setLetters(prev => [newLetter, ...prev]);
+            showToast("Carta guardada no Arquivo.");
+            setContents({ main: '', cover: '', left: '', right: '' });
+            setTextPos({ main: {x:0, y:0}, cover: {x:0, y:0}, left: {x:0, y:0}, right: {x:0, y:0} });
+            setLetterStamps([]);
+            setDrawings([]);
+            setExtraTexts([]);
+            setCoverMedia(null);
+            setIsDrawingMode(false);
+          };
+
+          const handleSetFont = (f) => {
+            const selection = window.getSelection();
+            if (selection.rangeCount > 0 && !selection.isCollapsed) {
+              const activeEl = document.activeElement;
+              if (activeEl && activeEl.isContentEditable) {
+                document.execCommand('fontName', false, TYPOGRAPHY[f].font);
+                return;
+              }
+            }
+            setFont(f);
+          };
+
+          const handleExport = () => {
+             if (!letterRef.current || !window.html2canvas) return;
+             
+             setIsExporting(true); // Engatilha CSS de ocultar UI de edição
+             showToast("Secando a tinta (exportando)...");
+             
+             setTimeout(() => {
+                window.html2canvas(letterRef.current, {
+                   useCORS: true,
+                   backgroundColor: null,
+                   scale: 2 // Alta fidelidade
+                }).then(canvas => {
+                   const link = document.createElement('a');
+                   link.download = `Epistola_Criacao_${Date.now()}.png`;
+                   link.href = canvas.toDataURL('image/png');
+                   link.click();
+                   showToast("Exportação concluída.");
+                }).catch(err => {
+                   console.error(err);
+                   showToast("Falha na exportação.");
+                }).finally(() => {
+                   setIsExporting(false);
+                });
+             }, 100); // Aguarda o render limpo do React
+          };
+
+          const hasVideo = coverMedia?.type === 'video' || letterStamps.some(s => s.stampData?.type === 'video');
+          const exportLabel = hasVideo ? 'Exportar PNG (Estático)' : 'Exportar PNG';
+
+          return (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className={`min-h-screen pt-32 pb-40 px-6 lg:px-10 w-full max-w-screen-2xl mx-auto flex flex-col gap-12 ${isExporting ? 'exporting-canvas' : ''}`}>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr_80px] gap-12 lg:gap-16 items-start">
+                <div className="flex flex-col items-center lg:items-start gap-5 z-40 order-3 lg:order-1 pt-4 relative">
+                  <span className="text-xs uppercase tracking-[0.3em] text-neutral-500 font-semibold drop-shadow-sm">Sua Coleção</span>
+                  <MiniFolder title="集めたもの" subtitle="Mini Archive" color="yellow" items={stamps} onClick={() => setIsDrawerOpen(true)} onSelectItem={addStampToLetter} isStamps={true} />
+                </div>
+
+                <AnimatePresence>
+                  {isDrawerOpen && (
+                    <>
+                      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsDrawerOpen(false)} className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40" />
+                      <motion.div initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: "spring", damping: 25, stiffness: 200 }} className="fixed left-0 top-0 bottom-0 w-96 bg-white/90 backdrop-blur-3xl border-r border-white/50 shadow-[30px_0_60px_rgba(0,0,0,0.1)] z-50 p-10 flex flex-col">
+                        <div className="flex justify-between items-center mb-10">
+                          <h3 className="text-lg font-serif font-medium text-neutral-800">Acervo Completo</h3>
+                          <button onClick={() => setIsDrawerOpen(false)} className="text-neutral-400 hover:text-neutral-900 transition-colors bg-neutral-100 hover:bg-neutral-200 p-2 rounded-full"><X size={16} /></button>
+                        </div>
+                        <div className="flex-1 overflow-y-auto no-scrollbar">
+                          {stamps.map((stamp) => (
+                            <div key={stamp.id} className="relative group mb-10 flex justify-center hover:scale-105 transition-transform cursor-pointer" onClick={() => addStampToLetter(stamp)}>
+                              <ClassicStamp stamp={stamp} size="small" />
+                            </div>
+                          ))}
+                        </div>
+                      </motion.div>
+                    </>
+                  )}
+                </AnimatePresence>
+
+                <div className="flex justify-center w-full relative z-10 order-1 lg:order-2 p-4 overflow-x-auto overflow-y-hidden pb-12">
+                  <div className="min-w-max drop-shadow-2xl">
+                    <LetterCanvas 
+                       mode={isExporting ? 'display' : 'edit'} 
+                       letterRef={letterRef}
+                       format={format} paper={paper} ink={ink} penColor={penColor} font={font} align={align}
+                       contents={contents} stamps={letterStamps} coverImage={coverMedia} textPos={textPos} drawings={drawings} extraTexts={extraTexts}
+                       cardView={cardView} setCardView={setCardView} isDrawingMode={isDrawingMode}
+                       onInput={(section, text) => setContents(prev => ({ ...prev, [section]: text }))}
+                       onCoverUpload={setCoverMedia}
+                       onStampUpdate={handleStampUpdate}
+                       onStampRemove={(id) => setLetterStamps(prev => prev.filter(s => s.id !== id))}
+                       onTextPosUpdate={handleTextPosUpdate}
+                       onDrawingsUpdate={setDrawings}
+                       onExtraTextUpdate={handleExtraTextUpdate}
+                       onExtraTextRemove={handleExtraTextRemove}
+                    />
+                  </div>
+                </div>
+
+                <div className={`flex flex-row lg:flex-col justify-center items-center gap-4 z-30 order-2 lg:order-3 flex-wrap pt-4 ${isExporting ? 'opacity-0' : 'opacity-100'}`}>
+                  <div className="flex flex-row lg:flex-col gap-1 bg-white/80 backdrop-blur-xl p-1.5 rounded-full border border-white shadow-[0_10px_20px_rgba(0,0,0,0.06)]">
+                    {Object.keys(TYPOGRAPHY).map(f => (
+                      <button 
+                        key={f} 
+                        onMouseDown={(e) => { e.preventDefault(); handleSetFont(f); }} 
+                        title={TYPOGRAPHY[f].name}
+                        className={`w-8 h-8 lg:w-10 lg:h-10 rounded-full flex items-center justify-center transition-colors text-lg ${font === f ? 'bg-neutral-900 text-white shadow-inner' : 'text-neutral-500 hover:bg-white hover:shadow-sm'}`}
+                        style={{ fontFamily: TYPOGRAPHY[f].font }}
+                      >
+                        A
+                      </button>
+                    ))}
+                    <div className="w-px lg:w-full h-full lg:h-px bg-black/10 my-1 mx-1 lg:mx-0"></div>
+                    <button onClick={() => setAlign('left')} className={`w-8 h-8 lg:w-10 lg:h-10 rounded-full flex items-center justify-center transition-colors ${align === 'left' ? 'bg-neutral-900 text-white shadow-inner' : 'text-neutral-500 hover:bg-white hover:shadow-sm'}`}><AlignLeft size={14} /></button>
+                    <button onClick={() => setAlign('center')} className={`w-8 h-8 lg:w-10 lg:h-10 rounded-full flex items-center justify-center transition-colors ${align === 'center' ? 'bg-neutral-900 text-white shadow-inner' : 'text-neutral-500 hover:bg-white hover:shadow-sm'}`}><AlignCenter size={14} /></button>
+                  </div>
+
+                  <div className="flex flex-row lg:flex-col gap-2 bg-white/80 backdrop-blur-xl p-1.5 rounded-full border border-white shadow-[0_10px_20px_rgba(0,0,0,0.06)]">
+                    <ToolMenu id="format" icon={Layout} isActive={activeMenu === 'format'} onToggle={setActiveMenu} tooltip="Formato da Carta">
+                      {Object.keys(FORMATS).map(f => {
+                        const Icon = FORMATS[f].icon;
+                        return <button key={f} onClick={() => handleFormatChange(f)} title={FORMATS[f].name} className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${format === f ? 'bg-neutral-900 text-white shadow-inner' : 'text-neutral-500 hover:bg-white'}`}><Icon size={16} /></button>
+                      })}
+                    </ToolMenu>
+                    <ToolMenu id="paper" icon={Palette} isActive={activeMenu === 'paper'} onToggle={setActiveMenu} tooltip="Papel">
+                      {Object.keys(PAPERS).map(p => (
+                        <button key={p} onClick={() => { setPaper(p); setActiveMenu(null); }} title={`Papel ${p}`} className={`w-7 h-7 rounded-full border transition-all ${paper === p ? 'border-neutral-500 scale-110 shadow-md' : 'border-neutral-200/60 hover:scale-110'}`} style={{ background: PAPERS[p].bg }} />
+                      ))}
+                    </ToolMenu>
+                    <ToolMenu id="ink" icon={Droplet} isActive={activeMenu === 'ink'} onToggle={setActiveMenu} tooltip="Cor da Tinta">
+                      {Object.keys(INKS).map(i => (
+                        <button key={i} onClick={() => { setInk(i); setActiveMenu(null); }} title={`Tinta ${i}`} className={`w-6 h-6 rounded-full border border-black/10 transition-all ${ink === i ? 'ring-2 ring-offset-2 ring-neutral-400 scale-110 shadow-sm' : 'hover:scale-110'}`} style={{ background: INKS[i] }} />
+                      ))}
+                    </ToolMenu>
+                    <div className="w-px lg:w-full h-full lg:h-px bg-black/10 my-1 mx-1 lg:mx-0"></div>
+                    
+                    <button 
+                      onClick={handleAddExtraText} 
+                      className="w-10 h-10 rounded-full flex items-center justify-center transition-colors text-neutral-500 hover:bg-white hover:text-neutral-900 hover:shadow-sm"
+                      title="Adicionar Bloco de Texto Livre"
+                    >
+                      <Type size={16} />
+                    </button>
+
+                    <div className="relative z-[60]">
+                      <button 
+                        onClick={() => setIsDrawingMode(!isDrawingMode)} 
+                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors text-lg ${isDrawingMode ? 'bg-neutral-900 text-white shadow-inner' : 'text-neutral-500 hover:bg-white hover:shadow-sm'}`}
+                        title="Caneta de Desenho Livre"
+                      >
+                        <PenTool size={16} />
+                      </button>
+                      <AnimatePresence>
+                        {isDrawingMode && (
+                          <motion.div 
+                            initial={{ opacity: 0, scale: 0.8 }} 
+                            animate={{ opacity: 1, scale: 1 }} 
+                            exit={{ opacity: 0, scale: 0.8 }} 
+                            transition={{ type: "spring", damping: 25, stiffness: 300 }} 
+                            className="absolute bottom-full mb-4 left-1/2 -translate-x-1/2 lg:bottom-auto lg:mb-0 lg:left-auto lg:-translate-x-0 lg:right-full lg:mr-4 lg:top-1/2 lg:-translate-y-1/2 bg-white/90 backdrop-blur-xl p-3 rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.15)] border border-neutral-200/60 flex gap-3 items-center flex-wrap w-[max-content] justify-center"
+                          >
+                            {Object.keys(PEN_COLORS).map(c => (
+                              <button 
+                                key={c}
+                                onClick={() => setPenColor(c)}
+                                className={`w-6 h-6 rounded-full border transition-all ${penColor === c ? 'ring-4 ring-offset-2 ring-neutral-400 scale-110 shadow-md' : 'border-black/10 hover:scale-110 shadow-sm'}`}
+                                style={{ background: PEN_COLORS[c] }}
+                                title={`Cor ${c}`}
+                              />
+                            ))}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+
+                    {drawings.length > 0 && (
+                      <button 
+                        onClick={() => setDrawings(prev => prev.slice(0, -1))} 
+                        className="w-10 h-10 rounded-full flex items-center justify-center transition-colors text-neutral-500 hover:bg-red-50 hover:text-red-600 hover:shadow-sm"
+                        title="Desfazer Último Traço"
+                      >
+                        <Undo size={16} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className={`fixed bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-3 z-50 bg-white/80 backdrop-blur-2xl px-4 py-3 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-white/80 transition-opacity ${isExporting ? 'opacity-0' : 'opacity-100'}`}>
+                <button onClick={handleArchiveLetter} className="flex items-center gap-2 text-neutral-600 pl-4 pr-3 py-2 rounded-full text-sm font-semibold hover:text-neutral-900 hover:bg-white transition-all">Guardar no Arquivo</button>
+                <div className="w-px h-6 bg-black/10 mx-1"></div>
+                <button onClick={handleExport} className="flex items-center gap-2 text-neutral-600 px-4 py-2 rounded-full text-sm font-semibold hover:text-neutral-900 hover:bg-white transition-all">
+                   <Download size={16} /> {exportLabel}
+                </button>
+                <button onClick={() => showToast("Enviado para o destinatário.")} className="flex items-center gap-3 bg-neutral-900 text-white pl-6 pr-8 py-2.5 rounded-full text-sm font-bold hover:bg-neutral-800 transition-all shadow-xl ml-1">
+                   <Send size={16} /> Enviar
+                </button>
+              </div>
+
+            </motion.div>
+          );
+        };
+
+        // ==========================================
+        // 9. MAIN APP RENDER
+        // ==========================================
+
+        function App() {
+          return (
+            <AppProvider>
+              <GlobalStyles />
+              <div className="min-h-screen relative selection:bg-amber-200 selection:text-amber-900">
+                <NavBar />
+                <AnimatePresence mode="wait"><AppContent /></AnimatePresence>
+                <AnimatePresence><Toast /></AnimatePresence>
+              </div>
+            </AppProvider>
+          );
+        }
+
+        const AppContent = () => {
+          const { activeTab } = useContext(AppContext);
+          if (activeTab === 'estudio') return <Estudio key="estudio" />;
+          if (activeTab === 'mesa') return <Mesa key="mesa" />;
+          if (activeTab === 'arquivo') return <Arquivo key="arquivo" />;
+          if (activeTab === 'perfil') return <Perfil key="perfil" />;
+          return null;
+        };
+
+        const Toast = () => {
+          const { toast } = useContext(AppContext);
+          if (!toast) return null;
+          return (
+            <motion.div initial={{ opacity: 0, y: 30, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.9 }} className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] bg-neutral-900 text-white px-6 py-4 rounded-full shadow-2xl flex items-center gap-4 text-sm font-semibold tracking-wide">
+              <Check size={18} className="text-amber-400" />{toast}
+            </motion.div>
+          );
+        };
+
+        // Initialize React Application
+        const rootElement = document.getElementById('root');
+        const root = window.ReactDOM.createRoot(rootElement);
+        root.render(<App />);
+    </script>
+</body>
+</html>
